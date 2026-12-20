@@ -227,13 +227,12 @@ swjsq_ai_recognize() {
 	      ]
 	    }
 	  ],
-	  "max_tokens": 30,
-	  "temperature": 0
+	  "max_tokens": 2048
 	}
 	EOF
 
 	local response
-	response=$($_http_cmd --header="Content-Type: application/json" --header="Authorization: Bearer $chatgpt_api_key" --post-file="$payload" "$endpoint")
+	response=$($_http_cmd --timeout=60 --header="Content-Type: application/json" --header="Authorization: Bearer $chatgpt_api_key" --post-file="$payload" "$endpoint")
 	local ret=$?
 	rm -f "$payload"
 	[ $ret -ne 0 ] && { _log "验证码识别请求失败" $(( 1 | 4 )); return 1; }
