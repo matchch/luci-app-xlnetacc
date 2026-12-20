@@ -1,0 +1,48 @@
+name: Native ImmortalWrt APK
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a new APK release (never overwrite an existing tag)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Get verified SDK
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y build-essential gawk gettext zstd flex bison libncurses-dev libssl-dev rsync unzip file
+          curl -fLsS --retry 3 -o sdk.zst https://downloads.immortalwrt.org/releases/25.12.2/targets/rockchip/armv8/immortalwrt-sdk-25.12.2-rockchip-armv8_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+          echo '732a18e11ccc2ad603762856d14e1b40f8d0b9bb217c288e7c159b639be30a98  sdk.zst' | sha256sum -c -
+          mkdir sdk
+          tar --zstd -xf sdk.zst --strip-components=1 -C sdk
+      - name: Compile and check noarch package
+        run: |
+          bash tools/build-apk.sh "$RUNNER_TEMP/sdk" "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: luci-app-xlnetacc-apk
+          path: ${{ runner.temp }}/out/*
+          if-no-files-found: error
+      - name: Publish only on explicit request
+        if: inputs.publish && github.ref == 'refs/heads/master'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pkg=("$RUNNER_TEMP"/out/*.apk)
+          name=$(basename "${pkg[0]}" .apk)
+          tag="apk-${name#luci-app-xlnetacc-}"
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$name" --notes "ImmortalWrt 25.12.2 SDK, noarch; source: $GITHUB_SHA" "$RUNNER_TEMP"/out/*
